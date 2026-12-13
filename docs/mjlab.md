@@ -22,12 +22,14 @@ without changing mjlab's pinned dependency set:
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
+uv pip install --python .venv/bin/python 'setuptools<81'
 uv pip install --python .venv/bin/python --no-deps -e /home/sbing/git_prj/COLA
 uv run --no-sync list-envs | grep Mjlab-COLA-FixedBar-Unitree-G1
 ```
 
 The mjlab environment already includes MuJoCo Warp, Viser, TensorBoard, and
-RSL-RL. COLA selects TensorBoard as its training logger.
+RSL-RL. The setuptools constraint retains `pkg_resources`, which this
+TensorBoard version imports. COLA selects TensorBoard as its training logger.
 
 ## Train
 

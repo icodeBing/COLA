@@ -65,6 +65,9 @@ def unitree_g1_cola_env_cfg(play: bool = False):
     spec_fn=_bar_spec,
   )
   cfg.scene.spec_fn = _attach_bar_to_hands
+  cfg.sim.njmax = 600
+  cfg.sim.nconmax = 200
+  cfg.sim.contact_sensor_maxmatch = 128
   cfg.events["apply_human_bar_wrench"] = EventTermCfg(
     func=apply_human_bar_wrench,
     mode="step",
@@ -72,11 +75,11 @@ def unitree_g1_cola_env_cfg(play: bool = False):
       "command_name": "twist",
       "bar_mass_kg": BAR_MASS_KG,
       "target_height_m": BAR_CENTER[2],
-      "velocity_kp": 18.0,
-      "height_kp": 120.0,
-      "height_kd": 24.0,
-      "max_horizontal_force_n": 45.0,
-      "max_vertical_force_n": 70.0,
+      "velocity_kp": 8.0,
+      "height_kp": 40.0,
+      "height_kd": 18.0,
+      "max_horizontal_force_n": 30.0,
+      "max_vertical_force_n": 40.0,
     },
   )
   cfg.observations["actor"].terms["bar_state"] = ObservationTermCfg(

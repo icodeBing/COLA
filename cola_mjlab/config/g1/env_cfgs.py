@@ -5,9 +5,11 @@ from __future__ import annotations
 import mujoco
 
 from mjlab.entity import EntityCfg
+from mjlab.envs import mdp as envs_mdp
 from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.tasks.velocity.config.g1.env_cfgs import unitree_g1_flat_env_cfg
 from mjlab.viewer import ViewerConfig
 
@@ -83,6 +85,15 @@ def unitree_g1_cola_env_cfg(play: bool = False):
       joint_vel={},
     ),
     spec_fn=_bar_spec,
+  )
+  cfg.events["reset_bar"] = EventTermCfg(
+    func=envs_mdp.reset_root_state_uniform,
+    mode="reset",
+    params={
+      "pose_range": {"x": (0.0, 0.0), "y": (0.0, 0.0), "z": (0.0, 0.0)},
+      "velocity_range": {},
+      "asset_cfg": SceneEntityCfg("bar"),
+    },
   )
   cfg.scene.spec_fn = _attach_bar_to_hands
   cfg.sim.njmax = 600

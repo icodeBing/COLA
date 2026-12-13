@@ -14,7 +14,7 @@ from mjlab.viewer import ViewerConfig
 from cola_mjlab.mdp import apply_human_bar_wrench, bar_state, bar_velocity_tracking
 
 BAR_MASS_KG = 2.4
-BAR_CENTER = (0.298, 0.0, 0.924)
+BAR_CENTER = (0.2, 0.0, 0.924)
 BAR_HALF_LENGTH = 0.4
 
 
@@ -56,6 +56,20 @@ def _attach_bar_to_hands(spec: mujoco.MjSpec) -> None:
 def unitree_g1_cola_env_cfg(play: bool = False):
   """Build a 29-DoF G1 carrying a 2.4 kg bar with a simulated human partner."""
   cfg = unitree_g1_flat_env_cfg(play=play)
+  robot = cfg.scene.entities["robot"]
+  robot.init_state.joint_pos.update(
+    {
+      ".*_elbow_joint": 0.737,
+      "left_shoulder_pitch_joint": -0.266,
+      "right_shoulder_pitch_joint": -0.266,
+      "left_shoulder_roll_joint": 0.871,
+      "right_shoulder_roll_joint": -0.871,
+      "left_shoulder_yaw_joint": 0.265,
+      "right_shoulder_yaw_joint": -0.265,
+      "left_wrist_pitch_joint": 0.041,
+      "right_wrist_pitch_joint": 0.041,
+    }
+  )
   cfg.scene.entities["bar"] = EntityCfg(
     init_state=EntityCfg.InitialStateCfg(
       pos=BAR_CENTER,

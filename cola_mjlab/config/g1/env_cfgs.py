@@ -47,8 +47,8 @@ def _attach_bar_to_hands(spec: mujoco.MjSpec) -> None:
       name=f"{side}_bar_connection",
       type=mujoco.mjtEq.mjEQ_CONNECT,
       objtype=mujoco.mjtObj.mjOBJ_SITE,
-      name1=f"robot/{wrist}/{side}_grip",
-      name2=f"bar/carried_object/{grip}",
+      name1=f"{side}_grip",
+      name2=f"bar/{grip}",
       solref=(0.004, 1.0),
     )
 

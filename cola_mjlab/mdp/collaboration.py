@@ -29,6 +29,7 @@ def bar_state(env, bar_mass_kg: float) -> torch.Tensor:
 
 def apply_human_bar_wrench(
   env,
+  env_ids: torch.Tensor | None,
   command_name: str,
   bar_mass_kg: float,
   target_height_m: float,
@@ -39,6 +40,7 @@ def apply_human_bar_wrench(
   max_vertical_force_n: float,
 ) -> None:
   """Apply a bounded impedance wrench that models a human carrying the bar."""
+  del env_ids
   command = env.command_manager.get_command(command_name)
   assert command is not None, f"Command '{command_name}' was not found."
   bar = _bar(env)

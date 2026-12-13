@@ -70,6 +70,12 @@ def unitree_g1_cola_env_cfg(play: bool = False):
       "right_wrist_pitch_joint": 0.041,
     }
   )
+  cfg.events["reset_base"].params["pose_range"] = {
+    "x": (0.0, 0.0),
+    "y": (0.0, 0.0),
+    "z": (0.0, 0.0),
+    "yaw": (0.0, 0.0),
+  }
   cfg.scene.entities["bar"] = EntityCfg(
     init_state=EntityCfg.InitialStateCfg(
       pos=BAR_CENTER,

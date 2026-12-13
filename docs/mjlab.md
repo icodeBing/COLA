@@ -22,9 +22,9 @@ without changing mjlab's pinned dependency set:
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
-uv pip install --python .venv/bin/python 'setuptools<81'
-uv pip install --python .venv/bin/python --no-deps -e /home/sbing/git_prj/COLA
-uv run --no-sync list-envs | grep Mjlab-COLA-FixedBar-Unitree-G1
+/home/sbing/.local/bin/uv pip install --python .venv/bin/python 'setuptools<81'
+/home/sbing/.local/bin/uv pip install --python .venv/bin/python --no-deps -e /home/sbing/git_prj/COLA
+/home/sbing/.local/bin/uv run --no-sync list-envs | grep Mjlab-COLA-FixedBar-Unitree-G1
 ```
 
 The mjlab environment already includes MuJoCo Warp, Viser, TensorBoard, and
@@ -38,7 +38,7 @@ after checking memory use:
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
-CUDA_VISIBLE_DEVICES=0 uv run --no-sync train Mjlab-COLA-FixedBar-Unitree-G1 \
+CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync train Mjlab-COLA-FixedBar-Unitree-G1 \
   --env.scene.num-envs 256 \
   --agent.max-iterations 5000 \
   --agent.run-name cola-fixed-bar
@@ -49,7 +49,7 @@ The run writes TensorBoard event files below
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
-uv run --no-sync tensorboard --logdir logs/rsl_rl/cola_g1_fixed_bar \
+/home/sbing/.local/bin/uv run --no-sync tensorboard --logdir logs/rsl_rl/cola_g1_fixed_bar \
   --host 0.0.0.0 --port 16006
 ```
 
@@ -59,7 +59,7 @@ After training, launch the policy in the browser-based Viser viewer:
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
-CUDA_VISIBLE_DEVICES=0 uv run --no-sync play Mjlab-COLA-FixedBar-Unitree-G1 \
+CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync play Mjlab-COLA-FixedBar-Unitree-G1 \
   --viewer viser \
   --env.scene.num-envs 1
 ```
@@ -73,7 +73,7 @@ The task can be tested with a short training run before a longer experiment:
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
-CUDA_VISIBLE_DEVICES=0 uv run --no-sync train Mjlab-COLA-FixedBar-Unitree-G1 \
+CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync train Mjlab-COLA-FixedBar-Unitree-G1 \
   --env.scene.num-envs 32 \
   --agent.max-iterations 2 \
   --agent.run-name cola-smoke

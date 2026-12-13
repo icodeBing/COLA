@@ -50,7 +50,7 @@ The run writes TensorBoard event files below
 ```bash
 cd /home/sbing/git_prj/mj_lab
 uv run --no-sync tensorboard --logdir logs/rsl_rl/cola_g1_fixed_bar \
-  --host 0.0.0.0 --port 6006
+  --host 0.0.0.0 --port 16006
 ```
 
 ## Browser Viser
@@ -64,7 +64,7 @@ CUDA_VISIBLE_DEVICES=0 uv run --no-sync play Mjlab-COLA-FixedBar-Unitree-G1 \
   --env.scene.num-envs 1
 ```
 
-Forward ports 8080 and 6006 over SSH when viewing remotely. The `play` command
+Forward ports 8080 and 16006 over SSH when viewing remotely. The `play` command
 serves Viser, while the training command writes TensorBoard event files.
 
 ## Smoke test

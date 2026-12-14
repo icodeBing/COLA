@@ -33,24 +33,28 @@ TensorBoard version imports. COLA selects TensorBoard as its training logger.
 
 ## Train
 
-Start with 256 environments on one available GPU, then increase the batch size
-after checking memory use:
+From a local terminal with SSH access to the training server, run
 
 ```bash
-cd /home/sbing/git_prj/mj_lab
-CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync train Mjlab-COLA-FixedBar-Unitree-G1 \
-  --env.scene.num-envs 256 \
-  --agent.max-iterations 5000 \
-  --agent.run-name cola-fixed-bar
+(
+  port=16006
+  ssh -t -L "127.0.0.1:$port:127.0.0.1:$port" zjutrobot706 \
+    "tmux new-session -A -s cola-$port env CUDA_VISIBLE_DEVICES=1 TB_PORT=$port /home/sbing/git_prj/COLA/train_mjlab.sh"
+)
 ```
 
-The run writes TensorBoard event files below
-`logs/rsl_rl/cola_g1_fixed_bar/`. View them with:
+Open http://127.0.0.1:16006 locally. Choose a port free on both machines.
+The tmux session survives disconnects. Run the same command to reconnect
+while training is active. Once the session ends, running it starts a new job.
+TensorBoard stops when training exits. Logs and checkpoints remain under
+`/home/sbing/git_prj/mj_lab/logs/rsl_rl/cola_g1_fixed_bar/`.
+
+The launcher defaults to 256 environments and 5000 PPO iterations. To run
+directly on the server with your own SSH forwarding, use
 
 ```bash
-cd /home/sbing/git_prj/mj_lab
-/home/sbing/.local/bin/uv run --no-sync tensorboard --logdir logs/rsl_rl/cola_g1_fixed_bar \
-  --host 0.0.0.0 --port 16006
+cd /home/sbing/git_prj/COLA
+CUDA_VISIBLE_DEVICES=1 TB_PORT=16006 NUM_ENVS=256 MAX_ITERATIONS=5000 ./train_mjlab.sh
 ```
 
 ## Browser Viser
@@ -61,10 +65,10 @@ After training, launch the policy in the browser-based Viser viewer:
 cd /home/sbing/git_prj/mj_lab
 CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync play Mjlab-COLA-FixedBar-Unitree-G1 \
   --viewer viser \
-  --env.scene.num-envs 1
+  --num-envs 1 --checkpoint-file /path/to/model_4999.pt
 ```
 
-Forward ports 8080 and 16006 over SSH when viewing remotely. The `play` command
+Replace the checkpoint path with a saved model and forward port 8080 over SSH. The `play` command
 serves Viser, while the training command writes TensorBoard event files.
 
 ## Smoke test

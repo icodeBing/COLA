@@ -1,84 +1,92 @@
 # COLA on mjlab
 
-This port registers `Mjlab-COLA-FixedBar-Unitree-G1` through mjlab's task
-entry-point mechanism. It uses the mjlab Unitree G1 model, a floating 2.4 kg
-bar with two wrist-attachment constraints, the velocity-tracking PPO runner,
-and a bounded impedance wrench that models the human partner. The policy gets
-bar height, linear and angular velocity, and mass in its observation. The task
-inherits mjlab's G1 contact sensors, flat/rough-terrain scene options, and
-MuJoCo-Warp vectorized simulation.
+## Training on zjutrobot706
 
-This is a working training baseline for the collaboration scene. It does not
-yet reproduce COLA's Isaac Lab residual-teacher, three-population distributed
-training, action-delay randomization, or student distillation. The partner
-controller updates at the environment control rate, so its command and gains
-should be calibrated against the original 400 Hz controller before making
-sim-to-sim claims.
-
-## Install into mjlab
-
-On the robot server, install the COLA package into the local mjlab environment
-without changing mjlab's pinned dependency set:
+The server checkout is installed editable in the sibling mj_lab environment
+(Python 3.13, mjlab 1353189, rsl-rl-lib 5.5.1). Use Python's -P flag to avoid
+shadowing installed RSL-RL with the Isaac Lab submodule in the checkout.
+Only a fresh environment needs the following installation steps.
 
 ```bash
 cd /home/sbing/git_prj/mj_lab
 /home/sbing/.local/bin/uv pip install --python .venv/bin/python 'setuptools<81'
-/home/sbing/.local/bin/uv pip install --python .venv/bin/python --no-deps -e /home/sbing/git_prj/COLA
-/home/sbing/.local/bin/uv run --no-sync list-envs | grep Mjlab-COLA-FixedBar-Unitree-G1
+/home/sbing/.local/bin/uv pip install --python .venv/bin/python --no-deps -e ../COLA
 ```
 
-The mjlab environment already includes MuJoCo Warp, Viser, TensorBoard, and
-RSL-RL. The setuptools constraint retains `pkg_resources`, which this
-TensorBoard version imports. COLA selects TensorBoard as its training logger.
-
-## Train
-
-From a local terminal with SSH access to the training server, run
-
-```bash
-(
-  port=16006
-  ssh -t -L "127.0.0.1:$port:127.0.0.1:$port" zjutrobot706 \
-    "tmux new-session -A -s cola-$port env CUDA_VISIBLE_DEVICES=1 TB_PORT=$port /home/sbing/git_prj/COLA/train_mjlab.sh"
-)
-```
-
-Open http://127.0.0.1:16006 locally. Choose a port free on both machines.
-The tmux session survives disconnects. Run the same command to reconnect
-while training is active. Once the session ends, running it starts a new job.
-TensorBoard stops when training exits. Logs and checkpoints remain under
-`/home/sbing/git_prj/mj_lab/logs/rsl_rl/cola_g1_fixed_bar/`.
-
-The launcher defaults to 256 environments and 5000 PPO iterations. To run
-directly on the server with your own SSH forwarding, use
+Run the following in the server shell. Choose an available GPU. The log
+directory must be new. Omit --log-dir to use a fresh UTC timestamp.
 
 ```bash
 cd /home/sbing/git_prj/COLA
-CUDA_VISIBLE_DEVICES=1 TB_PORT=16006 NUM_ENVS=256 MAX_ITERATIONS=5000 ./train_mjlab.sh
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1
+../mj_lab/.venv/bin/python -P -m cola_mjlab.train --phase all --num-envs 256 --iterations 10000 8000 16000 --tb-port 16006 --log-dir logs/cola_full
 ```
 
-## Browser Viser
-
-After training, launch the policy in the browser-based Viser viewer:
+Each phase starts from the final checkpoint of its predecessor. To train
+separately, use these commands with the same environment variables.
 
 ```bash
-cd /home/sbing/git_prj/mj_lab
-CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync play Mjlab-COLA-FixedBar-Unitree-G1 \
-  --viewer viser \
-  --num-envs 1 --checkpoint-file /path/to/model_4999.pt
+../mj_lab/.venv/bin/python -P -m cola_mjlab.train --phase 1 --log-dir logs/base --tb-port 16006
+../mj_lab/.venv/bin/python -P -m cola_mjlab.train --phase 2 --checkpoint logs/base/phase1/model_9999.pt --log-dir logs/teacher --tb-port 16006
+../mj_lab/.venv/bin/python -P -m cola_mjlab.train --phase 3 --checkpoint logs/teacher/phase2/model_7999.pt --log-dir logs/student --tb-port 16006
 ```
 
-Replace the checkpoint path with a saved model and forward port 8080 over SSH. The `play` command
-serves Viser, while the training command writes TensorBoard event files.
+Specify the same phase as a checkpoint to restore model and optimizer for
+additional iterations in a fresh run. Simulation episodes start over.
+With --phase all and a checkpoint, training begins at the next phase.
+Checkpoints are saved every 500 iterations and at phase end. Only checkpoints
+from this entry point are supported. The older train_mjlab.sh and
+Mjlab-COLA-FixedBar-Unitree-G1 run the independent PPO baseline.
 
-## Smoke test
+## Populations and distributed training
 
-The task can be tested with a short training run before a longer experiment:
+Phase 1 uses 10 frames of velocity, height, palm targets and proprioception
+(1110 actor and 1160 critic inputs). Phase 2 freezes the base networks and
+action noise, adds zero-initialized residual outputs and uses the bar state,
+true mass and controller commands (1310 actor and 1360 critic inputs).
+Phase 3 collects student rollouts and regresses to the frozen teacher, routing
+empty scenes to the base actor. Each of 25 student frames contains 112 values
+including mass with an episode-fixed uniform bias of ±0.5 kg. Empty scenes
+use a latent mass from the same 0.8 to 4 kg distribution.
+
+Eight processes assign ranks 0–2 to left weld, 3–5 to right weld and 6–7 to
+no object. Otherwise each GPU simulates three independent scenes with a 3:3:2
+split, requiring a multiple of eight environments per GPU. The second wrist
+has a point constraint. The original bar controller runs at 400 Hz.
+Use torchrun for multiple GPUs, for example on two available cards.
 
 ```bash
-cd /home/sbing/git_prj/mj_lab
-CUDA_VISIBLE_DEVICES=0 /home/sbing/.local/bin/uv run --no-sync train Mjlab-COLA-FixedBar-Unitree-G1 \
-  --env.scene.num-envs 32 \
-  --agent.max-iterations 2 \
-  --agent.run-name cola-smoke
+CUDA_VISIBLE_DEVICES=0,1 PYTHONSAFEPATH=1 ../mj_lab/.venv/bin/torchrun --standalone --nproc_per_node=2 -m cola_mjlab.train --phase all --num-envs 256 --tb-port 16006
 ```
+
+## Viewing and testing
+
+From the local machine, forward ports with
+`ssh -N -L 16006:127.0.0.1:16006 -L 18080:127.0.0.1:18080 zjutrobot706`.
+Open http://127.0.0.1:16006 during training. TensorBoard exits with training.
+For saved runs, start it manually with
+`../mj_lab/.venv/bin/tensorboard --host 127.0.0.1 --port 16006 --logdir logs/cola_full`.
+Replay a saved policy in a separate server terminal at http://127.0.0.1:18080
+with --side left, right or none.
+
+```bash
+cd /home/sbing/git_prj/COLA
+CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1 ../mj_lab/.venv/bin/python -P -m cola_mjlab.train --phase play --checkpoint logs/cola_full/phase3/model_15999.pt --side left --viser-port 18080
+```
+
+For a short test from the checkout, use a fresh output directory.
+
+```bash
+../mj_lab/.venv/bin/python -P -m cola_mjlab.train --num-envs 32 --iterations 3 3 3 --log-dir logs/cola_check
+../mj_lab/.venv/bin/python -P tests/check_mjlab_run.py logs/cola_check
+```
+
+## Scope
+
+This ports the training stages to mjlab's G1, PPO, flat terrain and contact
+model. The tracking rewards, hand trajectories, command sampling, domain
+randomization, action delay and termination criteria differ from Isaac Lab.
+Bar contacts are disabled and the wrists are constrained. The exported
+student.jit uses mjlab joint order and defaults. It requires separate adaptation
+and validation for the original deployment pipeline. Short tests check data
+flow and optimization only. Paper performance and transfer remain unverified.

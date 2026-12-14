@@ -86,13 +86,10 @@ ranges, headless checks, and the physics contract.
 
 ## mjlab training port
 
-The first mjlab port adds a MuJoCo-Warp G1 fixed-bar task with a bounded
-simulated-partner wrench controller. Install this repository into an existing
-mjlab environment to register `Mjlab-COLA-FixedBar-Unitree-G1`. The port uses
-the mjlab G1 model and PPO runner, and is a baseline for validating the carrying
-scene before porting COLA's residual teacher and student-distillation pipeline.
-Setup, TensorBoard, browser Viser, and smoke-test commands are in
-[docs/mjlab.md](docs/mjlab.md).
+The [mjlab training guide](docs/mjlab.md) covers whole-body pretraining,
+residual actor and critic training on three static populations, student
+distillation, TensorBoard and Viser. The earlier fixed-bar PPO task remains
+available as a separate baseline. See the guide for simulator differences.
 
 ## Citation
 

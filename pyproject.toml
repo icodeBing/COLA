@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Three-stage COLA training pipeline for collaborative object carrying with a Unitree G1"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11,<3.12"
+requires-python = ">=3.11,<3.14"
 classifiers = ["License :: OSI Approved :: MIT License"]
 
 [project.entry-points."mjlab.tasks"]

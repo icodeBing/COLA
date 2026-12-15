@@ -13,6 +13,15 @@ def check(root):
         path = root / f"phase{phase}"
         events = EventAccumulator(str(path)).Reload()
         assert events.Scalars(tag)
+        if phase == 1:
+            for metric in (
+                "Motion/target_mps",
+                "Motion/projected_mps",
+                "Motion/error_mps",
+                "Reward/progress",
+                "Reward/termination",
+            ):
+                assert events.Scalars(metric)
         if phase > 1:
             for side in ("left", "right", "none"):
                 assert events.Scalars(f"{side}/step_reward")

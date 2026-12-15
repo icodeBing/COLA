@@ -104,6 +104,7 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
     for it in range(start, start + count):
         t = time.monotonic()
         # Per-population return, length and completion counts across ranks.
+        motion = None
         stats = torch.zeros(3, 5, device=device)
         with torch.no_grad():
             for _ in range(24):
@@ -115,6 +116,16 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
                 if phase != 3:
                     timeout = torch.cat([row[3]["time_outs"] for row in transitions])
                     alg.process_env_step(obs, reward, done, {"time_outs": timeout})
+                if phase == 1:
+                    terms = envs[0].metrics
+                    ones = torch.ones_like(reward)
+                    pairs = torch.stack(
+                        [
+                            torch.stack((x, ones)) if mask is None else torch.stack((x * mask, mask))
+                            for x, mask in terms.values()
+                        ]
+                    ).sum(-1)
+                    motion = pairs if motion is None else motion + pairs
                 returns += reward
                 lengths += 1
                 offset = 0
@@ -137,6 +148,8 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
         losses = alg.update()
         if world > 1:
             dist.all_reduce(stats)
+            if motion is not None:
+                dist.all_reduce(motion)
             vals = torch.tensor(list(losses.values()), device=device)
             dist.all_reduce(vals)
             losses = dict(zip(losses, (vals / world).tolist()))
@@ -144,6 +157,10 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
             raise FloatingPointError(f"non-finite training statistics at {it}")
         if rank == 0:
             metrics = {"Loss/" + k: v for k, v in losses.items()}
+            if motion is not None:
+                for key, (total, count_samples) in zip(terms, motion.tolist()):
+                    if count_samples:
+                        metrics[key] = total / count_samples
             if phase == 2:
                 metrics["Teacher/actor_residual_rms"] = (
                     alg.actor.mlp.delta(obs["actor"]).detach().square().mean().sqrt().item()
@@ -209,9 +226,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=["1", "2", "3", "all", "play"], default="all")
     parser.add_argument("--checkpoint", type=Path)
-    parser.add_argument(
-        "--iterations", nargs=3, type=int, default=[10000, 8000, 16000], metavar=("BASE", "TEACHER", "STUDENT")
-    )
+    parser.add_argument("--iterations", nargs="+", type=int, default=[10000, 8000, 16000], metavar="N")
     parser.add_argument("--num-envs", type=int, default=256)
     parser.add_argument("--save-every", type=int, default=500)
     parser.add_argument("--log-dir", type=Path)
@@ -220,6 +235,10 @@ def main():
     parser.add_argument("--viser-port", type=int, default=8080)
     parser.add_argument("--side", choices=SIDES, default="left")
     args = parser.parse_args()
+    if len(args.iterations) == 1 and args.phase in ("1", "2", "3"):
+        args.iterations *= 3
+    if len(args.iterations) != 3:
+        parser.error("Use one count for a single training phase or three counts for all phases")
     if min(*args.iterations, args.num_envs, args.save_every) < 1:
         parser.error("Counts must be positive")
     rank = int(os.getenv("RANK", "0"))

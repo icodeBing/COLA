@@ -16,6 +16,7 @@ from legged_lab.utils.bar_controller import BarController, target_vector_from_ya
 from legged_lab.utils.bar_geometry import centered_bar_teacher_observation
 from legged_lab.utils.static_population import static_no_object_privileged_tail
 
+from . import phase1
 from .config.g1.env_cfgs import unitree_g1_cola_env_cfg
 
 CENTER = (0.298, 0.0, 0.924)
@@ -124,6 +125,8 @@ class Population(RslRlVecEnvWrapper):
     def __init__(self, phase, side, n, seed, device, play=False):
         self.phase, self.side = phase, side
         cfg = scene(side, n, seed, play)
+        if phase == 1:
+            phase1.configure(cfg)
         if phase == 3:
             cfg.commands["twist"].ranges.ang_vel_z = (0.0, 0.0)
             cfg.commands["twist"].heading_command = False
@@ -148,6 +151,13 @@ class Population(RslRlVecEnvWrapper):
         self.noise = torch.tensor([0.05] * 6 + [0.01] * 29 + [0.075] * 29, device=device) * (0 if play else 1)
         self.body_height = torch.full((n, 1), 0.78, device=device)
         if phase == 1:
+            env.cola_population = self
+            self.feet = self.robot.find_bodies(".*_ankle_roll_link")[0]
+            self.knees = self.robot.find_bodies(".*_knee_link")[0]
+            self.ankles = self.robot.find_joints(".*_ankle_.*")[0]
+            self.torso = self.robot.find_bodies("torso_link")[0][0]
+            self.waist_roll = self.robot.find_joints("waist_roll_joint")[0][0]
+            self.forward = torch.tensor([1.0, 0.0, 0.0], device=device).expand(n, 2, 3)
             self.waypoints = torch.empty(n, 10, 2, 3, device=device)
             self.rows = torch.arange(n, device=device)
 
@@ -283,11 +293,7 @@ class Population(RslRlVecEnvWrapper):
         self.observe(ids)
         return self.get_observations(), info
 
-    def step(self, actions):
-        actions = actions.clamp(-100, 100)
-        applied = torch.where(self.delay, self.last, actions)
-        self.last = actions.clone()
-        _, reward, done, info = super().step(applied)
+    def hand_state(self):
         d = self.robot.data
         q = d.body_link_quat_w[:, self.wrists]
         palms = d.body_link_pos_w[:, self.wrists] + quat_apply(q, self.offset)
@@ -295,18 +301,27 @@ class Population(RslRlVecEnvWrapper):
         pos = quat_apply_inverse(root, palms - d.root_link_pos_w[:, None])
         ori = quat_mul(quat_conjugate(root), q)
         goal = self.pose.view(-1, 2, 7)
+        return pos, ori, goal
+
+    def extra_tracking(self):
+        pos, ori, goal = self.hand_state()
         tracking = torch.exp(-40 * (pos - goal[:, :, :3]).square().sum(-1)).mean(1)
         tracking += torch.exp(-5 * (1 - (ori * goal[:, :, 3:]).sum(-1).abs())).mean(1)
-        if self.phase == 1:
-            height = d.root_link_pos_w[:, 2] - self.env.scene.env_origins[:, 2]
-            tracking += torch.exp(-40 * (height - self.body_height[:, 0]).square())
         if self.bar:
             state = self.state()
             z = state["center_position_w"][:, 2] - self.env.scene.env_origins[:, 2]
             tracking += torch.exp(-40 * (z - self.height).square())
             tracking += torch.exp(-4 * (state["center_velocity_w"][:, :2] - self.velocity()).square().sum(1))
             tracking += (state["bar_vector_w"] * target_vector_from_yaw(self.yaw)).sum(1)
-        reward = reward + self.env.step_dt * tracking * (1 - done)
+        return tracking
+
+    def step(self, actions):
+        actions = actions.clamp(-100, 100)
+        applied = torch.where(self.delay, self.last, actions)
+        self.last = actions.clone()
+        _, reward, done, info = super().step(applied)
+        if self.phase != 1:
+            reward = reward + self.env.step_dt * self.extra_tracking() * (1 - done)
         ids = done.nonzero().flatten()
         self.restart(ids)
         self.observe(ids)

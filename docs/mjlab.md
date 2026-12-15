@@ -38,6 +38,34 @@ Checkpoints are saved every 500 iterations and at phase end. Only checkpoints
 from this entry point are supported. The older train_mjlab.sh and
 Mjlab-COLA-FixedBar-Unitree-G1 run the independent PPO baseline.
 
+## Check Phase 1 before training the teacher
+
+Use a fresh log directory for each run. For a single stage, --iterations
+accepts one number. This example continues an existing Phase 1 run.
+
+```bash
+../mj_lab/.venv/bin/python -P -m cola_mjlab.train --phase 1 --num-envs 4096 --iterations 1000 --save-every 100 --checkpoint logs/cola_full/phase1/model_9999.pt --log-dir logs/phase1_recovery --tb-port 16006
+../mj_lab/.venv/bin/python -P -m cola_mjlab.eval_phase1 logs/cola_full/phase1/model_9999.pt logs/phase1_recovery/phase1/model_10999.pt
+```
+
+The evaluation uses mean actions without pushes or observation noise, 64 trials
+per command and 0.78 m requested height. After one second of warmup it measures
+five seconds of world displacement, velocity and yaw rate. Check survival alongside
+the means, which exclude any episode that reset. At 1 m/s expect 5 m forward.
+Check both lateral directions, reverse, turning and drift at rest before freezing.
+
+TensorBoard Motion/target_mps, projected_mps and error_mps use commands
+above 0.1 m/s. Projection is signed along the requested direction. Track
+lateral_projected_mps separately. Reward/ records weighted locomotion terms
+before time scaling. Return values across reward versions are incomparable.
+
+Phase 1 follows the main locomotion terms of a24ab5b Phase1RewardCfg.
+The mjlab version adds 4 times the reduction in planar speed-vector error
+relative to standing (floor -0.5 m/s before weighting), and assigns 25% of
+nonstanding samples to lateral travel. It uses flat terrain, mjlab termination
+and contact sensing, wrist-derived palm poses and a subset of the original
+joint penalties. Isaac Lab terrain, randomization and contact dynamics differ.
+
 ## Populations and distributed training
 
 Phase 1 uses 10 frames of velocity, height, palm targets and proprioception

@@ -38,6 +38,14 @@ Checkpoints are saved every 500 iterations and at phase end. Only checkpoints
 from this entry point are supported. The older train_mjlab.sh and
 Mjlab-COLA-FixedBar-Unitree-G1 run the independent PPO baseline.
 
+## Terminal output
+
+Each phase prints an aligned summary every iteration. Use `--log-interval 10`
+for the first, every tenth and final iteration. Add `--log-full` for Phase 1
+reward components. TensorBoard still receives all available metrics every
+iteration. The displayed iteration counts completed updates (checkpoint index
+plus one). Steps, elapsed time and ETA cover the current phase of this run.
+
 ## Check Phase 1 before training the teacher
 
 Use a fresh log directory for each run. For a single stage, --iterations

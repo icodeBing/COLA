@@ -19,6 +19,7 @@ import torch.distributed as dist
 from tensordict import TensorDict
 from torch.utils.tensorboard import SummaryWriter
 
+from .console import summary
 from .learning import Distillation, ppo
 from .population import Population
 
@@ -101,6 +102,7 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
         writer.add_text("config", str(vars(args)))
     returns = torch.zeros(args.num_envs, device=device)
     lengths = torch.zeros_like(returns)
+    began = time.monotonic()
     for it in range(start, start + count):
         t = time.monotonic()
         # Per-population return, length and completion counts across ranks.
@@ -145,6 +147,7 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
                 lengths *= 1 - done
             if phase != 3:
                 alg.compute_returns(obs)
+        collected = time.monotonic()
         losses = alg.update()
         if world > 1:
             dist.all_reduce(stats)
@@ -156,6 +159,7 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
         if not torch.isfinite(stats).all() or not all(map(math.isfinite, losses.values())):
             raise FloatingPointError(f"non-finite training statistics at {it}")
         if rank == 0:
+            updated = time.monotonic()
             metrics = {"Loss/" + k: v for k, v in losses.items()}
             if motion is not None:
                 for key, (total, count_samples) in zip(terms, motion.tolist()):
@@ -169,7 +173,10 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
                     alg.critic.mlp.delta(obs["critic"]).detach().square().mean().sqrt().item()
                 )
             metrics["Train/learning_rate"] = alg.optimizer.param_groups[0]["lr"]
-            metrics["Train/steps_per_second"] = 24 * args.num_envs * world / (time.monotonic() - t)
+            batch_steps = 24 * args.num_envs * world
+            metrics["Train/steps_per_second"] = batch_steps / (updated - t)
+            if phase != 3:
+                metrics["Train/action_std"] = alg.actor.distribution.std_param.detach().mean().item()
             for side, (total, length, num, reward, steps) in zip(SIDES, stats.tolist()):
                 if steps:
                     metrics[side + "/step_reward"] = reward / steps
@@ -179,7 +186,22 @@ def run_phase(args, phase, path, checkpoint, rank, world, device, stack):
                     metrics[side + "/length"] = length / num
             for k, v in metrics.items():
                 writer.add_scalar(k, v, it)
-            print(f"phase={phase} iteration={it} {metrics}", flush=True)
+            if (it - start + 1) % args.log_interval == 0 or it in (start, start + count - 1):
+                print(
+                    summary(
+                        phase,
+                        metrics,
+                        iteration=it,
+                        start=start,
+                        count=count,
+                        steps=batch_steps * (it - start + 1),
+                        collection=collected - t,
+                        learning=updated - collected,
+                        elapsed=updated - began,
+                        full=args.log_full,
+                    ),
+                    flush=True,
+                )
             if (it + 1) % args.save_every == 0 or it == start + count - 1:
                 dest = path / f"model_{it}.pt"
                 temp = dest.with_suffix(".tmp")
@@ -229,6 +251,8 @@ def main():
     parser.add_argument("--iterations", nargs="+", type=int, default=[10000, 8000, 16000], metavar="N")
     parser.add_argument("--num-envs", type=int, default=256)
     parser.add_argument("--save-every", type=int, default=500)
+    parser.add_argument("--log-interval", type=int, default=1, help="Print every N iterations, plus first and last")
+    parser.add_argument("--log-full", action="store_true", help="Include individual reward terms in the terminal")
     parser.add_argument("--log-dir", type=Path)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--tb-port", type=int, default=0)
@@ -239,7 +263,7 @@ def main():
         args.iterations *= 3
     if len(args.iterations) != 3:
         parser.error("Use one count for a single training phase or three counts for all phases")
-    if min(*args.iterations, args.num_envs, args.save_every) < 1:
+    if min(*args.iterations, args.num_envs, args.save_every, args.log_interval) < 1:
         parser.error("Counts must be positive")
     rank = int(os.getenv("RANK", "0"))
     world = int(os.getenv("WORLD_SIZE", "1"))
